@@ -149,3 +149,11 @@ def test_tracker_decorator(mock_requests):
         failed()
 
     assert mock_requests.request.call_args[1]['json_data']['proc']['status'] == 'F'
+
+
+def test_tracker_forwards_params(mock_requests):
+    with track(PROJ, VER, params={'mode': 'test'}):
+        pass
+
+    assert mock_requests.add_breadcrumb.call_args[1]['params'] == {'mode': 'test'}
+    assert mock_requests.request.call_args[1]['json_data']['proc']['params'] == {'mode': 'test'}
