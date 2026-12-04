@@ -182,13 +182,16 @@ def _filter_response(response: dict | str, operation: str, fallback: dict | None
             return res.get(operation, fallback)
 
     # Otherwise data is None, return fallback response with error reported
-    try:
-        if isinstance(response, dict) and response.get('errors'):
-            fallback['message'] = response.get('errors')[0]['message']
-        elif isinstance(response, dict) and response.get('detail'):
-            fallback['message'] = response.get('detail')
-    finally:
-        return fallback
+    if isinstance(response, dict):
+        try:
+            if response.get('errors'):
+                fallback['message'] = response['errors'][0]['message']
+            elif response.get('detail'):
+                fallback['message'] = response['detail']
+        except (IndexError, KeyError, TypeError):
+            # malformed error payload, keep the generic message
+            pass
+    return fallback
 
 
 def _parse_format_params(params: dict, query_args: dict) -> str:
