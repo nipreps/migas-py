@@ -1,4 +1,5 @@
 import getpass
+import os
 import socket
 import subprocess as sp
 import uuid
@@ -121,9 +122,31 @@ def test_safe_uuid_fqdn_fallback(monkeypatch, tmp_path):
     monkeypatch.setattr(getpass, 'getuser', lambda: 'testuser')
     monkeypatch.setattr(socket, 'getfqdn', lambda: 'macbook.local')
     monkeypatch.setattr(socket, 'gethostname', lambda: 'macbook')
+    # $HOSTNAME takes precedence over gethostname() (set in containers)
+    monkeypatch.delenv('HOSTNAME', raising=False)
 
     uid = config._safe_uuid_factory()
     expected = str(uuid.uuid3(uuid.NAMESPACE_DNS, 'testuser@macbook'))
+    assert uid == expected
+
+
+def test_safe_uuid_unknown_user(monkeypatch, tmp_path):
+    """UID without a passwd entry (e.g., ``docker run --user``) falls back to the UID (gh-67)."""
+    pwd = pytest.importorskip('pwd')
+    for var in ('LOGNAME', 'USER', 'LNAME', 'USERNAME'):
+        monkeypatch.delenv(var, raising=False)
+
+    def getpwuid(uid):
+        raise KeyError(f'getpwuid(): uid not found: {uid}')
+
+    # Removing the current user's passwd entry needs root, so fake the lookup failure.
+    # getuser() then raises OSError on Python 3.13+, KeyError on older versions.
+    monkeypatch.setattr(pwd, 'getpwuid', getpwuid)
+    monkeypatch.setattr(config, '_get_user_id_file', lambda: tmp_path / 'nodir' / 'user_id')
+    monkeypatch.setattr(socket, 'getfqdn', lambda: 'node001.cluster.edu')
+
+    uid = config.gen_uuid()
+    expected = str(uuid.uuid3(uuid.NAMESPACE_DNS, f'user-{os.getuid()}@cluster.edu'))
     assert uid == expected
 
 
