@@ -23,6 +23,7 @@ class Process:
     status_desc: str | None = None
     error_type: str | None = None
     error_desc: str | None = None
+    params: dict[str, Any] | None = None
 
 
 @dataclass
@@ -56,6 +57,7 @@ class Breadcrumb:
             status_desc=data.get('status_desc'),
             error_type=data.get('error_type'),
             error_desc=data.get('error_desc'),
+            params=data.get('params'),
         )
 
         return cls(
@@ -75,7 +77,12 @@ class Breadcrumb:
 
 def _recursive_filter_none(d: Any) -> Any:
     if isinstance(d, dict):
-        return {k: _recursive_filter_none(v) for k, v in d.items() if v is not None}
+        return {
+            # user-provided params are passed through untouched (nulls are meaningful)
+            k: v if k == 'params' else _recursive_filter_none(v)
+            for k, v in d.items()
+            if v is not None
+        }
     return d
 
 
@@ -99,6 +106,8 @@ def add_breadcrumb(
         - `language`
         - `language_version`
         - `status`, `status_desc`, `error_type`, `error_desc`
+        - `params`: JSON-serializable dict of process parameters (e.g., CLI options).
+          Requires migas-server >= 0.10.0; ignored by older servers.
         - `user_id`, `session_id`, `user_type`, `platform`, `container`, `is_ci`
     """
     payload = Breadcrumb.from_config(project, project_version, **kwargs).to_dict()

@@ -1,5 +1,6 @@
 import pytest
 from collections import namedtuple
+from pathlib import Path
 from unittest.mock import MagicMock
 import migas
 from migas.tracker import _active_trackers
@@ -19,7 +20,11 @@ def setup_migas(endpoint):
     """Ensure migas is configured to communicate with the staging app."""
     migas.setup(endpoint=endpoint)
     assert migas.config.Config._is_setup
-    return migas.config.Config._is_setup
+    yield migas.config.Config._is_setup
+    # leave no state behind for modules that expect a pristine config
+    if migas.config.Config._file:
+        Path(migas.config.Config._file).unlink(missing_ok=True)
+    migas.config.Config._reset()
 
 
 @pytest.fixture

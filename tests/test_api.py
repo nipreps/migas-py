@@ -1,5 +1,10 @@
 import concurrent.futures
+
 from migas.api.operations import CheckProject, GetUsage
+from migas.api.rest import add_breadcrumb
+
+PROJ = 'nipreps/nipreps'
+VER = '0.0.1'
 
 
 def test_check_project_query():
@@ -49,3 +54,9 @@ def test_concurrent_query_generation():
     for i, res in enumerate(results):
         expected = f'project:"project-{i}"'
         assert expected in res, f'Query {i} corrupted: {res}'
+
+
+def test_add_breadcrumb_params(setup_migas, mock_requests):
+    params = {'opts': {'nthreads': 8}, 'flags': ['--fs-no-reconall'], 'output_spaces': None}
+    add_breadcrumb(PROJ, VER, params=params)
+    assert mock_requests.request.call_args[1]['json_data']['proc']['params'] == params
