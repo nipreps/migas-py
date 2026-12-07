@@ -1,4 +1,7 @@
+import pytest
+
 from migas.error import status_from_exception, status_from_signal, inspect_error
+from migas.error.base import MAX_ERROR_SIZE
 
 
 def test_status_from_exception_none():
@@ -12,6 +15,28 @@ def test_status_from_exception():
     assert status['status_desc'] == 'Errored'
     assert status['error_type'] == 'ValueError'
     assert status['error_desc'] == 'Test error'
+
+
+def test_status_from_exception_oserror():
+    exc = FileNotFoundError(2, 'No such file or directory', '/data/sub-01/anat/sub-01_T1w.nii.gz')
+    status = status_from_exception(exc)
+    assert isinstance(status['error_desc'], str)
+    assert 'No such file or directory' in status['error_desc']
+    assert 'sub-01' not in status['error_desc']
+
+
+@pytest.mark.parametrize(
+    'exc,error_desc',
+    [(KeyError('bold_file'), 'bold_file'), (RuntimeError('Failed', 'detail'), 'Failed')],
+)
+def test_status_from_exception_first_arg(exc, error_desc):
+    # string first arguments are reported as-is, unchanged from 0.5.0
+    assert status_from_exception(exc)['error_desc'] == error_desc
+
+
+def test_status_from_exception_truncates():
+    status = status_from_exception(ValueError('x' * 10_000))
+    assert len(status['error_desc']) <= MAX_ERROR_SIZE
 
 
 def test_status_from_exception_keyboard_interrupt():

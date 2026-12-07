@@ -41,7 +41,9 @@ def status_from_exception(exc: BaseException | None, error_funcs: dict | None = 
         return {'status': 'C', 'status_desc': 'Completed'}
 
     ename = type(exc).__name__
-    evalue = exc.args[0] if exc.args else str(exc)
+    # prefer the first argument, as before; fall back to str() when it is not text
+    # (e.g. the errno of an OSError), which the server would reject
+    evalue = exc.args[0] if exc.args and isinstance(exc.args[0], str) else str(exc)
     etb = exc.__traceback__
 
     if isinstance(error_funcs, dict):
@@ -58,7 +60,12 @@ def status_from_exception(exc: BaseException | None, error_funcs: dict | None = 
     if isinstance(exc, (KeyboardInterrupt, BdbQuit)):
         return {'status': 'S', 'status_desc': 'Suspended'}
 
-    return {'status': 'F', 'status_desc': 'Errored', 'error_type': ename, 'error_desc': evalue}
+    return {
+        'status': 'F',
+        'status_desc': 'Errored',
+        'error_type': ename,
+        'error_desc': truncate(strip_filenames(evalue)),
+    }
 
 
 def status_from_signal(signum: int) -> dict:
