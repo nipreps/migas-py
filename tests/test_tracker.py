@@ -1,7 +1,11 @@
 import pytest
 import signal
 from unittest.mock import patch
+import migas
 from migas.tracker import track, Tracker, _active_trackers
+
+# final breadcrumbs are only sent once migas is set up
+pytestmark = pytest.mark.usefixtures('setup_migas')
 
 PROJ = 'nipreps/nipreps'
 VER = '0.0.1'
@@ -157,3 +161,57 @@ def test_tracker_forwards_params(mock_requests):
 
     assert mock_requests.add_breadcrumb.call_args[1]['params'] == {'mode': 'test'}
     assert mock_requests.request.call_args[1]['json_data']['proc']['params'] == {'mode': 'test'}
+
+
+class BadStr(Exception):
+    def __str__(self):
+        raise RuntimeError('broken __str__')
+
+
+def test_tracker_send_failure(mock_requests):
+    mock_requests.request.side_effect = ValueError('URL scheme not supported')
+    with track(PROJ, VER):
+        pass
+
+    with pytest.raises(KeyError):
+        with track(PROJ, VER):
+            raise KeyError('host error')
+
+
+def test_tracker_unprintable_error(mock_requests):
+    with pytest.raises(BadStr):
+        with track(PROJ, VER):
+            raise BadStr()
+
+
+def test_tracker_signal_failure(mock_requests):
+    received = []
+    previous = signal.signal(signal.SIGUSR1, lambda signum, frame: received.append(signum))
+    try:
+        mock_requests.request.side_effect = ValueError('URL scheme not supported')
+        tracker = track(PROJ, VER, signals=(signal.SIGUSR1,))
+        signal.raise_signal(signal.SIGUSR1)
+        assert received == [signal.SIGUSR1]
+        tracker._cleanup()
+    finally:
+        signal.signal(signal.SIGUSR1, previous)
+
+
+def test_tracker_optout(mock_requests, monkeypatch):
+    monkeypatch.setenv('MIGAS_OPTOUT', '1')
+    with track(PROJ, VER):
+        pass
+    assert not mock_requests.request.called
+
+
+def test_tracker_status_kwargs(mock_requests):
+    with track(PROJ, VER, status_desc='custom'):
+        pass
+    assert mock_requests.request.call_args[1]['json_data']['proc']['status'] == 'C'
+
+
+def test_tracker_no_setup(mock_requests, monkeypatch):
+    monkeypatch.setattr(migas.config.Config, '_is_setup', False)
+    with track(PROJ, VER):
+        pass
+    assert not mock_requests.request.called
