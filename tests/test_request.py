@@ -1,4 +1,5 @@
 import gzip
+import warnings
 from unittest.mock import MagicMock
 
 import pytest
@@ -26,7 +27,7 @@ def _mock_connection(monkeypatch, response_factory, *, raise_timeout_below=None)
         ):
             conn.request.side_effect = TimeoutError
         else:
-            conn.getresponse.return_value = response_factory()
+            conn.getresponse.side_effect = response_factory
         return conn
 
     monkeypatch.setattr('migas.request.HTTPConnection', connection_factory)
@@ -119,3 +120,35 @@ def test_request_path_always_absolute(captured_path, base_url, expected_path):
     _request(base_url, path='/api/breadcrumb', json_data={'foo': 'bar'})
     request_path = captured_path.call_args.args[1]
     assert request_path == expected_path
+
+
+def test_request_protocol_error(monkeypatch):
+    from http.client import BadStatusLine
+
+    def response():
+        raise BadStatusLine('garbage')
+
+    _mock_connection(monkeypatch, response)
+    status, res = _request('https://example.com/get', method='GET')
+    assert status == 503
+    assert res['errors']
+
+
+def test_request_invalid_json(monkeypatch):
+    _mock_connection(monkeypatch, lambda: _response(body=b'<html>proxy error</html>'))
+    status, res = _request('https://example.com/get', method='GET')
+    assert status == 200
+    assert res == '<html>proxy error</html>'
+
+
+def test_request_misconfigured_server(monkeypatch):
+    def response():
+        r = _response()
+        del r.headers['X-Backend-Server']
+        return r
+
+    _mock_connection(monkeypatch, response)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        status, _ = _request('https://example.com/get', method='GET')
+    assert status == 200

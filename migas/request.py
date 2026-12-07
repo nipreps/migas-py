@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import ssl
-import warnings
-from http.client import HTTPConnection, HTTPResponse, HTTPSConnection
+from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnection
 from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor
 
 from . import __version__
+
+logger = logging.getLogger('migas-py')
 
 MigasResponse = tuple[int, dict | str]  # status code, body
 
@@ -109,16 +111,20 @@ def _request(
         body = _read_response(response, encoding, chunk_size)
     except TimeoutError:
         return TIMEOUT_RESPONSE
-    except (ConnectionError, OSError):
+    except (ConnectionError, OSError, HTTPException):
         return UNAVAIL_RESPONSE
     finally:
         conn.close()
 
     if body and response.headers.get('content-type', '').startswith('application/json'):
-        body = json.loads(body)
+        try:
+            body = json.loads(body)
+        except ValueError:
+            pass
 
     if not response.headers.get('X-Backend-Server'):
-        warnings.warn('migas server is incorrectly configured.', UserWarning, stacklevel=1)
+        # logged rather than warned, since hosts may turn warnings into errors
+        logger.warning('migas server is incorrectly configured.')
     return response.status, body
 
 
