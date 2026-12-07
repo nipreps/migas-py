@@ -17,7 +17,7 @@ def fail(x):
 
 @pytest.mark.parametrize('stop_on_first_crash', [True, False])
 @pytest.mark.parametrize('plugin', ['MultiProc', 'Linear'])
-def test_nipype_node_failure(mock_requests, tmp_path, plugin, stop_on_first_crash):
+def test_nipype_node_failure(setup_migas, mock_requests, tmp_path, plugin, stop_on_first_crash):
     node = nipype.Node(
         Function(input_names=['x'], output_names=['y'], function=fail), name='failing_node'
     )

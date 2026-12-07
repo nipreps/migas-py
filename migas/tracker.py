@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import atexit
 import logging
+import os
 import signal
 import threading
 from contextlib import ContextDecorator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from migas.error import (
     inspect_error,
@@ -48,9 +49,11 @@ class Tracker(ContextDecorator):
         from migas.api import add_breadcrumb
 
         if self.init_ping:
-            add_breadcrumb(
-                self.project, self.version, status='R', status_desc='Started', **self.crumb_kwargs
-            )
+            try:
+                kwargs = {**self.crumb_kwargs, 'status': 'R', 'status_desc': 'Started'}
+                add_breadcrumb(self.project, self.version, **kwargs)
+            except Exception:
+                logger.debug('Failed to send initial breadcrumb', exc_info=True)
 
         key = f'{self.project}@{self.version}'
         _active_trackers[key] = self
@@ -75,41 +78,45 @@ class Tracker(ContextDecorator):
         """atexit callback — uses inspect_error() as best-effort fallback."""
         if self._stopped:
             return
-        status_kwargs = inspect_error(self.error_handlers)
-        self._send_final(**self.crumb_kwargs, **status_kwargs)
+        self._send_final(lambda: inspect_error(self.error_handlers))
 
     def _on_signal(self, signum, frame):
         """Signal handler — synthesizes status from signal number."""
-        if not self._stopped:
-            status_kwargs = status_from_signal(signum)
-            self._send_final(**self.crumb_kwargs, **status_kwargs)
+        try:
+            if not self._stopped:
+                self._send_final(lambda: status_from_signal(signum))
+        finally:
+            prev = self._previous_handlers.get(signum, signal.SIG_DFL)
+            if callable(prev):
+                prev(signum, frame)
+            elif prev == signal.SIG_DFL:
+                # Re-raise the signal to allow default behavior (e.g. exit)
+                signal.signal(signum, signal.SIG_DFL)
+                signal.raise_signal(signum)
 
-        # Chain to previous handler
-        prev = self._previous_handlers.get(signum, signal.SIG_DFL)
-        if callable(prev):
-            prev(signum, frame)
-        elif prev == signal.SIG_DFL:
-            # Re-raise the signal to allow default behavior (e.g. exit)
-            signal.signal(signum, signal.SIG_DFL)
-            signal.raise_signal(signum)
-
-    def _send_final(self, **kwargs):
-        """Send the final breadcrumb synchronously."""
+    def _send_final(self, get_status: Callable[[], dict]) -> None:
+        """Send the final breadcrumb synchronously. Never raises."""
         self._stopped = True
-        from migas.api.rest import Breadcrumb
-        from migas.config import Config
-        from migas.request import _request
+        try:
+            from migas.api.rest import Breadcrumb
+            from migas.config import Config
+            from migas.request import _request
 
-        payload = Breadcrumb.from_config(self.project, self.version, **kwargs).to_dict()
-        # Use _request directly — no ThreadPoolExecutor during shutdown
-        _request(Config.endpoint, path=Breadcrumb._route, json_data=payload)
+            if os.getenv('MIGAS_OPTOUT') or not Config._is_setup:
+                return
+
+            kwargs = {**self.crumb_kwargs, **get_status()}
+            payload = Breadcrumb.from_config(self.project, self.version, **kwargs).to_dict()
+            # Use _request directly — no ThreadPoolExecutor during shutdown
+            _request(Config.endpoint, path=Breadcrumb._route, json_data=payload)
+        except Exception:
+            logger.debug('Failed to send final breadcrumb', exc_info=True)
 
     def stop(self, exc: BaseException | None = None):
         """Manually send final breadcrumb and deregister. Idempotent."""
         if self._stopped:
             return
-        status_kwargs = status_from_exception(exc, self.error_handlers)
-        self._send_final(**self.crumb_kwargs, **status_kwargs)
+        self._send_final(lambda: status_from_exception(exc, self.error_handlers))
         self._cleanup()
 
     def _cleanup(self):
