@@ -64,19 +64,22 @@ def _secure_write(filename: File, content: str) -> None:
     os.chmod(filename, 0o600)
 
 
+def telemetry_disabled() -> str | None:
+    """Return why telemetry cannot be sent, or ``None`` if it can."""
+    if os.getenv('MIGAS_OPTOUT'):
+        return 'migas telemetry is disabled.'
+    if not Config._is_setup:
+        return 'migas setup incomplete - did you call `migas.setup()`?'
+    return None
+
+
 def telemetry_enabled(func: Callable) -> Callable:
     """Decorator function to verify telemetry collection is enabled."""
 
     @wraps(func)
     def can_send(*args, **kwargs):
-        if os.getenv('MIGAS_OPTOUT'):
-            # do not communicate with server
-            return {'success': False, 'errors': [{'message': 'migas telemetry is disabled.'}]}
-        if not Config._is_setup:
-            return {
-                'success': False,
-                'errors': [{'message': 'migas setup incomplete - did you call `migas.setup()`?'}],
-            }
+        if reason := telemetry_disabled():
+            return {'success': False, 'errors': [{'message': reason}]}
         return func(*args, **kwargs)
 
     return can_send

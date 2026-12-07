@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import atexit
 import logging
-import os
 import signal
 import threading
 from contextlib import ContextDecorator
@@ -99,10 +98,10 @@ class Tracker(ContextDecorator):
         self._stopped = True
         try:
             from migas.api.rest import Breadcrumb
-            from migas.config import Config
+            from migas.config import Config, telemetry_disabled
             from migas.request import _request
 
-            if os.getenv('MIGAS_OPTOUT') or not Config._is_setup:
+            if telemetry_disabled():
                 return
 
             kwargs = {**self.crumb_kwargs, **get_status()}
