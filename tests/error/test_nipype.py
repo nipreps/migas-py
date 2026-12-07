@@ -1,6 +1,8 @@
 import sys
 
-from migas.error.nipype import node_execution_error, MAX_TRACEBACK_SIZE
+from migas.error import resolve_error_handlers, status_from_exception
+from migas.error.base import MAX_ERROR_SIZE
+from migas.error.nipype import node_execution_error
 
 ERROR_TEXT = """
 nipype.pipeline.engine.nodes.NodeExecutionError: Exception raised while executing Node failingnode.
@@ -46,6 +48,17 @@ Traceback:
 	FileNotFoundError: No such file or directory '/tmp/wf/conv1/README_out.mgz' for output 'out_file' of a MRIConvert interface
 """
 
+# MultiProc runs nodes in worker processes; the parent re-raises the worker's formatted
+# traceback as a plain RuntimeError (nipype/pipeline/plugins/base.py)
+MULTIPROC_TEXT = (
+    """Traceback (most recent call last):
+  File "/opt/conda/lib/python3.13/site-packages/nipype/pipeline/plugins/multiproc.py", line 67, in run_node
+    result["result"] = node.run(updatehash=updatehash)
+  File "/opt/conda/lib/python3.13/site-packages/nipype/pipeline/engine/nodes.py", line 787, in _run_command
+    raise NodeExecutionError(msg)"""
+    + ERROR_TEXT
+)
+
 
 class NodeExecutionError(Exception): ...
 
@@ -62,4 +75,18 @@ def test_node_execution_error():
     assert kwargs['status'] == 'F'
     assert kwargs['error_type'] == 'NodeExecutionError'
     assert 'FileNotFoundError' in kwargs['error_desc']
-    assert len(kwargs['error_desc']) <= MAX_TRACEBACK_SIZE
+    assert len(kwargs['error_desc']) <= MAX_ERROR_SIZE
+
+
+def test_multiproc_error():
+    status = status_from_exception(RuntimeError(MULTIPROC_TEXT), resolve_error_handlers('nipype'))
+    assert status['error_type'] == 'NodeExecutionError'
+    assert status['status_desc'] == 'Exception raised from node failingnode'
+    assert 'FileNotFoundError' in status['error_desc']
+    assert len(status['error_desc']) <= MAX_ERROR_SIZE
+
+
+def test_nipype_preset_plain_runtime_error():
+    status = status_from_exception(RuntimeError('Not a node'), resolve_error_handlers('nipype'))
+    assert status['error_type'] == 'RuntimeError'
+    assert status['error_desc'] == 'Not a node'

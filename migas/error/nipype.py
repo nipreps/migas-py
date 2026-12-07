@@ -1,9 +1,7 @@
 import re
 from types import TracebackType
 
-from migas.error import strip_filenames
-
-MAX_TRACEBACK_SIZE = 1500
+from migas.error.base import strip_filenames, truncate
 
 
 def node_execution_error(etype: type, evalue: str, etb: TracebackType) -> dict:
@@ -16,8 +14,7 @@ def node_execution_error(etype: type, evalue: str, etb: TracebackType) -> dict:
     if m := re.search(r'(?P<tb>(?<=Traceback:).*)', strpval):
         tb = strip_filenames(m.group('tb')).strip()
         # cap traceback size to avoid massive request
-        if len(tb) > 1500:
-            tb = f'{tb[:747]}...{tb[-750:]}'
+        tb = truncate(tb)
 
     return {
         'status': 'F',
@@ -25,3 +22,15 @@ def node_execution_error(etype: type, evalue: str, etb: TracebackType) -> dict:
         'error_type': 'NodeExecutionError',
         'error_desc': tb or 'No traceback available',
     }
+
+
+def multiproc_error(etype: type, evalue: str, etb: TracebackType) -> dict | None:
+    """
+    Handle a node failure re-raised by nipype's MultiProc plugin.
+
+    MultiProc runs nodes in worker processes, so the parent only receives the worker's formatted
+    traceback, re-raised as a plain ``RuntimeError``. Decline (``None``) any other RuntimeError.
+    """
+    if 'NodeExecutionError' not in evalue:
+        return None
+    return node_execution_error(etype, evalue, etb)
