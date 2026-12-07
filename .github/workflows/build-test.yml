@@ -47,6 +47,10 @@ jobs:
         python-version: [ '3.10', '3.11', '3.12', '3.13', '3.14' ]
         install: [ repo ]
         include:
+        # also run the live nipype tests (tests/error/test_nipype_live.py)
+        - python-version: '3.14'
+          install: repo
+          nipype: true
         - python-version: '3.14'
           install: sdist
         - python-version: '3.14'
@@ -81,6 +85,9 @@ jobs:
         echo "ARCHIVE=$ARCHIVE" >> $GITHUB_ENV
     - name: Install package and test dependencies
       run: uv run pip install $ARCHIVE[test]
+    - name: Install nipype
+      if: ${{ matrix.nipype }}
+      run: uv run pip install nipype
     - uses: actions/checkout@v6
       with:
         repository: 'nipreps/migas-server'
@@ -99,6 +106,8 @@ jobs:
         MIGAS_SERVER_NAME: migas-server
     - name: Run tests
       run: uv run pytest -sv --cov=migas --cov-report=xml --cov-report=term-missing tests/
+      env:
+        NO_ET: '1'
     - name: Show server logs (debug)
       if: always()
       run: docker container logs migas-server
