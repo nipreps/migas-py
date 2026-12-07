@@ -5,6 +5,9 @@ import sys
 
 from bdb import BdbQuit
 
+# keep error reports well within the server's request size limit
+MAX_ERROR_SIZE = 1500
+
 
 def inspect_error(error_funcs: dict | None = None) -> dict:
     # Catch handled errors as well
@@ -78,3 +81,12 @@ def strip_filenames(text: str) -> str:
     # 3. Unix absolute paths
     text = re.sub(r'(?:/[^/]+)[/\w\.-]*', '<redacted>', text)
     return text
+
+
+def truncate(text: str, size: int = MAX_ERROR_SIZE) -> str:
+    """Shorten text to at most ``size`` characters, keeping its start and end."""
+    if len(text) <= size:
+        return text
+    head = (size - 3) // 2
+    tail = size - 3 - head
+    return f'{text[:head]}...{text[-tail:]}'
