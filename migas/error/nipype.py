@@ -22,3 +22,15 @@ def node_execution_error(etype: type, evalue: str, etb: TracebackType) -> dict:
         'error_type': 'NodeExecutionError',
         'error_desc': tb or 'No traceback available',
     }
+
+
+def multiproc_error(etype: type, evalue: str, etb: TracebackType) -> dict | None:
+    """
+    Handle a node failure re-raised by nipype's MultiProc plugin.
+
+    MultiProc runs nodes in worker processes, so the parent only receives the worker's formatted
+    traceback, re-raised as a plain ``RuntimeError``. Decline (``None``) any other RuntimeError.
+    """
+    if 'NodeExecutionError' not in evalue:
+        return None
+    return node_execution_error(etype, evalue, etb)

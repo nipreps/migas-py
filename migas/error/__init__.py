@@ -4,11 +4,13 @@ from migas.error.base import (
     status_from_signal,
     strip_filenames,
 )
-from migas.error.nipype import node_execution_error
+from migas.error.nipype import multiproc_error, node_execution_error
 
 from types import MappingProxyType
 
-ERROR_PRESETS = MappingProxyType({'nipype': {'NodeExecutionError': node_execution_error}})
+ERROR_PRESETS = MappingProxyType(
+    {'nipype': {'NodeExecutionError': node_execution_error, 'RuntimeError': multiproc_error}}
+)
 
 
 def resolve_error_handlers(handlers: str | dict | list | None) -> dict:

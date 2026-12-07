@@ -50,12 +50,13 @@ def status_from_exception(exc: BaseException | None, error_funcs: dict | None = 
         # 1. Try class-based matches (preferred)
         for key, func in error_funcs.items():
             if isinstance(key, type) and issubclass(key, BaseException) and isinstance(exc, key):
-                return func(type(exc), evalue, etb)
+                if (status := func(type(exc), evalue, etb)) is not None:
+                    return status
 
-        # 2. Fallback to string-based matches
+        # 2. Fallback to string-based matches. A handler may return None to decline.
         if ename in error_funcs:
-            func = error_funcs[ename]
-            return func(type(exc), evalue, etb)
+            if (status := error_funcs[ename](type(exc), evalue, etb)) is not None:
+                return status
 
     if isinstance(exc, (KeyboardInterrupt, BdbQuit)):
         return {'status': 'S', 'status_desc': 'Suspended'}
