@@ -1,7 +1,7 @@
 import pytest
 
 from migas.error import status_from_exception, status_from_signal, inspect_error
-from migas.error.base import MAX_ERROR_SIZE
+from migas.error.base import MAX_ERROR_SIZE, strip_filenames
 
 
 def test_status_from_exception_none():
@@ -37,6 +37,31 @@ def test_status_from_exception_first_arg(exc, error_desc):
 def test_status_from_exception_truncates():
     status = status_from_exception(ValueError('x' * 10_000))
     assert len(status['error_desc']) <= MAX_ERROR_SIZE
+
+
+@pytest.mark.parametrize(
+    'text,expected',
+    [
+        # paths are redacted
+        ('could not find /data/sub-01/T1w.nii.gz', 'could not find <redacted>'),
+        ("No such file: '/data/sub-01/T1w.nii.gz'", "No such file: '<redacted>'"),
+        ('/data/sub-01/T1w.nii.gz: not found', '<redacted>: not found'),
+        ('File "/opt/x/core.py", line 1', 'File "<redacted>", line 1'),
+        ('--work-dir=/scratch/jdoe/work failed', '--work-dir=<redacted> failed'),
+        ('open ./sub-01/T1w.nii.gz', 'open <redacted>'),
+        ('open ~/data/T1w.nii.gz', 'open <redacted>'),
+        (r'open C:\Users\jdoe\T1w.nii.gz now', 'open <redacted> now'),
+        # slashes that are not paths are kept
+        ('Expected input/output pair', 'Expected input/output pair'),
+        ('Only 2/4 runs found for sub-01', 'Only 2/4 runs found for sub-01'),
+        (
+            'URL https://example.org/tpl.nii.gz unreachable',
+            'URL https://example.org/tpl.nii.gz unreachable',
+        ),
+    ],
+)
+def test_strip_filenames(text, expected):
+    assert strip_filenames(text) == expected
 
 
 def test_status_from_exception_keyboard_interrupt():

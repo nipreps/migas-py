@@ -80,14 +80,19 @@ def status_from_signal(signum: int) -> dict:
     return {'status': 'S', 'status_desc': f'Terminated ({name})'}
 
 
+# A path runs until whitespace, a quote, or punctuation that ends it in error messages
+_PATH_CHARS = r'[^\s\'"`,;:()\[\]<>]+'
+
+
 def strip_filenames(text: str) -> str:
     """Redact file paths from the provided text."""
-    # 1. Relative paths (e.g., ./path/to/file) - do these first to avoid collisions
-    text = re.sub(r'(?:\.\/|~\/)[/\w\.-]+', '<redacted>', text)
+    # 1. Relative paths (e.g., ./path/to/file, ~/path/to/file)
+    text = re.sub(r'(?<![\w.~])(?:\./|~/)' + _PATH_CHARS, '<redacted>', text)
     # 2. Windows absolute paths
-    text = re.sub(r'(?:[A-Z]:\\[^\\]+)[\\\w\.-]*', '<redacted>', text)
-    # 3. Unix absolute paths
-    text = re.sub(r'(?:/[^/]+)[/\w\.-]*', '<redacted>', text)
+    text = re.sub(r'(?<!\w)[A-Za-z]:\\' + _PATH_CHARS, '<redacted>', text)
+    # 3. Unix absolute paths: a slash only starts a path at the beginning of a word, so
+    #    "input/output", "2/4" and URLs ("https://...") are left alone
+    text = re.sub(r'(?<![\w.:/~>-])/' + _PATH_CHARS, '<redacted>', text)
     return text
 
 
