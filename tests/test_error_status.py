@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from migas.error import status_from_exception, status_from_signal, inspect_error
@@ -69,6 +71,42 @@ def test_status_from_exception_keyboard_interrupt():
     status = status_from_exception(exc)
     assert status['status'] == 'S'
     assert status['status_desc'] == 'Suspended'
+
+
+def _exit_while_handling(exc, code=1):
+    try:
+        try:
+            raise exc
+        finally:
+            sys.exit(code)
+    except SystemExit as e:
+        return e
+
+
+@pytest.mark.parametrize(
+    ('exc', 'expected'),
+    [
+        (SystemExit(), {'status': 'C'}),
+        (SystemExit(0), {'status': 'C'}),
+        (
+            SystemExit(70),
+            {'status': 'F', 'error_type': 'SystemExit', 'error_desc': 'exit code 70'},
+        ),
+        (
+            SystemExit('no data in /home/user/bids'),
+            {'status': 'F', 'error_type': 'SystemExit', 'error_desc': 'no data in <redacted>'},
+        ),
+        (
+            _exit_while_handling(RuntimeError('boom')),
+            {'status': 'F', 'error_type': 'RuntimeError'},
+        ),
+        (_exit_while_handling(KeyboardInterrupt()), {'status': 'S'}),
+        (_exit_while_handling(RuntimeError('boom'), code=0), {'status': 'C'}),
+    ],
+)
+def test_status_from_exception_system_exit(exc, expected):
+    status = status_from_exception(exc)
+    assert {k: status.get(k) for k in expected} == expected
 
 
 def test_status_from_exception_custom_handler():
