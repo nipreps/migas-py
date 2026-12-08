@@ -99,7 +99,9 @@ If no end date is specified, the current datetime is used.
 
 ### `migas.track`
 ---
-Begin tracking a process. This function can be used as a decorator (main function), context manager (recommended for tasks), or as a standalone function.
+Begin tracking a process. This function can be used as a decorator (main function), context manager, or as a standalone function.
+
+Prefer the decorator or context manager, which see how the wrapped code ends (see [Standalone](#standalone)).
 
 It automatically:
 1. Sends an initial "Running" breadcrumb.
@@ -131,6 +133,7 @@ with migas.track("your/pkg", yourpkg.__version__):
     yourpkg.run()
 ```
 Exceptions raised within the block are captured and reported in the final breadcrumb.
+A non-zero `sys.exit()` is reported as a failure, citing the error being handled when it was called, if any.
 
 #### Standalone
 ```python
@@ -140,6 +143,8 @@ migas.setup()
 
 migas.track("your/pkg", yourpkg.__version__)
 ```
+**Limitation**: the final status is inferred at interpreter exit, where Python does not expose the exit code.
+Uncaught exceptions and signals are still reported, but `sys.exit(1)` is reported as completed.
 
 ### `migas.track_exit` (Deprecated)
 ---

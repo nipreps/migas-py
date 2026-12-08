@@ -154,6 +154,8 @@ def track(
 
     If a tracker for the specified project and version is already active, that
     instance is returned.
+
+    Standalone trackers cannot see ``sys.exit()`` codes; prefer the context manager or decorator.
     """
     key = f'{project}@{version}'
     if key in _active_trackers:
