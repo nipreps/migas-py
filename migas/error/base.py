@@ -58,6 +58,21 @@ def status_from_exception(exc: BaseException | None, error_funcs: dict | None = 
             if (status := error_funcs[ename](type(exc), evalue, etb)) is not None:
                 return status
 
+    if isinstance(exc, SystemExit):
+        if exc.code is None or exc.code == 0:
+            return {'status': 'C', 'status_desc': 'Completed'}
+        # sys.exit() called while handling an error: report that error instead
+        if exc.__context__ is not None:
+            return status_from_exception(exc.__context__, error_funcs)
+        code = exc.code
+        desc = f'exit code {code}' if isinstance(code, int) else strip_filenames(str(code))
+        return {
+            'status': 'F',
+            'status_desc': 'Errored',
+            'error_type': ename,
+            'error_desc': truncate(desc),
+        }
+
     if isinstance(exc, (KeyboardInterrupt, BdbQuit)):
         return {'status': 'S', 'status_desc': 'Suspended'}
 

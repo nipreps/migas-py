@@ -1,5 +1,6 @@
 import pytest
 import signal
+import sys
 from unittest.mock import patch
 import migas
 from migas.tracker import track, Tracker, _active_trackers
@@ -215,3 +216,24 @@ def test_tracker_no_setup(mock_requests, monkeypatch):
     with track(PROJ, VER):
         pass
     assert not mock_requests.request.called
+
+
+@pytest.mark.parametrize(('last_exc', 'status'), [(None, 'C'), (ValueError('boom'), 'F')])
+def test_tracker_exit(mock_requests, monkeypatch, last_exc, status):
+    for attr in ('last_exc', 'last_type', 'last_value', 'last_traceback'):
+        monkeypatch.delattr(sys, attr, raising=False)
+    if last_exc is not None:
+        monkeypatch.setattr(sys, 'last_exc', last_exc, raising=False)
+
+    tracker = track(PROJ, VER)
+    tracker._on_exit()
+    tracker._cleanup()
+    assert mock_requests.request.call_args[1]['json_data']['proc']['status'] == status
+
+
+def test_tracker_init_failure(mock_requests):
+    mock_requests.add_breadcrumb.side_effect = ValueError('URL scheme not supported')
+    tracker = track(PROJ, VER)
+    assert tracker._started
+    tracker.stop()
+    assert mock_requests.request.called
