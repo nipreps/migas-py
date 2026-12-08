@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.1 (2026-12-08)
+
+#### Fixes
+- Telemetry failures (bad endpoint, unserializable data, malformed responses) no longer reach the host application (#72)
+- `MIGAS_OPTOUT` now also suppresses the final breadcrumb sent by `migas.track()` (#72)
+- `sys.exit()` inside a tracked context or decorated function is reported by its exit code: `0` as completed, non-zero as a failure, citing the error being handled when it was called (#73)
+- The `nipype` error preset now recognizes node failures from the MultiProc plugin, which are reported as `NodeExecutionError` rather than `RuntimeError` (#71)
+- Failure breadcrumbs are no longer rejected by the server for `OSError`s or long error messages (#71)
+- File paths are redacted from all error reports without truncating messages that contain slashes (#71)
+
+#### Other
+- Standalone `migas.track()` cannot see exit codes, so prefer the decorator or context manager for programs that exit through `sys.exit()` (#73)
+- Removed `migas.error.nipype.MAX_TRACEBACK_SIZE`; use `migas.error.base.MAX_ERROR_SIZE` (#71)
+
+Full set of changes: [`0.5.0...0.5.1`](https://github.com/nipreps/migas-py/compare/0.5.0...0.5.1)
+
 ## 0.5.0 (2026-12-04)
 
 Requires migas-server >= 0.10.0 for full functionality (REST ingestion, `params`).
